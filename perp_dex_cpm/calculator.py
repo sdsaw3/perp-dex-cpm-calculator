@@ -1,0 +1,264 @@
+"""Zero-dependency Perp DEX Cost per $1M Volume (CPM) and TCO calculator."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+from typing import Dict, List, Optional
+
+
+@dataclass(frozen=True)
+class VenueProfile:
+    name: str
+    slug: str
+    maker_fee_bps: float
+    taker_fee_bps: float
+    default_maker_share: float = 0.85
+    default_adverse_selection_bps: float = 0.35
+    rebate_pct: float = 0.0
+    notes: str = ""
+
+
+@dataclass(frozen=True)
+class BotCostModel:
+    name: str
+    monthly_subscription_usd: float
+    infra_monthly_usd: float = 0.0
+    builder_fee_bps: float = 0.0
+    non_custodial: bool = True
+    notes: str = ""
+
+
+@dataclass(frozen=True)
+class CpmResult:
+    venue: str
+    bot: str
+    monthly_volume_usd: float
+    maker_share: float
+    exchange_fee_cpm_usd: float
+    builder_fee_cpm_usd: float
+    adverse_selection_cpm_usd: float
+    rebate_savings_cpm_usd: float
+    fixed_cost_cpm_usd: float
+    total_cpm_usd: float
+    monthly_total_cost_usd: float
+    breakeven_usd_per_point: Optional[float] = None
+
+    def to_dict(self) -> Dict:
+        return asdict(self)
+
+
+DEFAULT_VENUES: Dict[str, VenueProfile] = {
+    "qfex": VenueProfile(
+        name="QFEX (24/7 Equities & Indices CLOB)",
+        slug="qfex",
+        maker_fee_bps=0.0,
+        taker_fee_bps=2.0,
+        default_maker_share=0.92,
+        default_adverse_selection_bps=0.35,
+        rebate_pct=0.30,
+        notes="Hybrid CLOB for US500, US100, XAU, SNDK, NVDA; 0 bps maker.",
+    ),
+    "popdex": VenueProfile(
+        name="PopDEX (On-Chain Perps)",
+        slug="popdex",
+        maker_fee_bps=0.0,
+        taker_fee_bps=2.5,
+        default_maker_share=0.88,
+        default_adverse_selection_bps=0.45,
+        rebate_pct=0.0,
+        notes="4-market parallel maker execution (BTC, ETH, SOL, BNB).",
+    ),
+    "imperial": VenueProfile(
+        name="Imperial (Solana Perps)",
+        slug="imperial",
+        maker_fee_bps=0.0,
+        taker_fee_bps=3.0,
+        default_maker_share=0.90,
+        default_adverse_selection_bps=0.40,
+        rebate_pct=0.0,
+        notes="Solana stock & commodity perps with Legatus tier support.",
+    ),
+    "lighter-risex": VenueProfile(
+        name="RISEx x Lighter RH (Delta-Neutral)",
+        slug="lighter-risex",
+        maker_fee_bps=0.0,
+        taker_fee_bps=1.5,
+        default_maker_share=0.50,
+        default_adverse_selection_bps=0.90,
+        rebate_pct=0.0,
+        notes="Cross-venue delta-neutral leg: maker entry + IOC hedge.",
+    ),
+    "ondo": VenueProfile(
+        name="Ondo Perps (Lumen Liquidity)",
+        slug="ondo",
+        maker_fee_bps=0.0,
+        taker_fee_bps=2.5,
+        default_maker_share=0.95,
+        default_adverse_selection_bps=0.30,
+        rebate_pct=0.0,
+        notes="Resting liquidity quoting for weekly maker reward pools.",
+    ),
+    "hyperliquid-hip3": VenueProfile(
+        name="Hyperliquid HIP-3 / Entropy",
+        slug="hyperliquid-hip3",
+        maker_fee_bps=0.0,
+        taker_fee_bps=3.5,
+        default_maker_share=0.85,
+        default_adverse_selection_bps=0.45,
+        rebate_pct=0.0,
+        notes="Pre-IPO and equity perps on Hyperliquid HIP-3 order books.",
+    ),
+    "txflow": VenueProfile(
+        name="TxFlow Perps",
+        slug="txflow",
+        maker_fee_bps=0.0,
+        taker_fee_bps=2.5,
+        default_maker_share=0.85,
+        default_adverse_selection_bps=0.40,
+        rebate_pct=0.0,
+        notes="Automated maker and delta-neutral quoting.",
+    ),
+    "arcus": VenueProfile(
+        name="Arcus Perps",
+        slug="arcus",
+        maker_fee_bps=0.0,
+        taker_fee_bps=2.5,
+        default_maker_share=0.85,
+        default_adverse_selection_bps=0.40,
+        rebate_pct=0.0,
+        notes="Perpetual DEX market making and delta-neutral hedging.",
+    ),
+}
+
+
+DEFAULT_BOTS: Dict[str, BotCostModel] = {
+    "vesper": BotCostModel(
+        name="Vesper by SypherScore",
+        monthly_subscription_usd=0.0,
+        infra_monthly_usd=0.0,
+        builder_fee_bps=0.0,
+        non_custodial=True,
+        notes="$0/mo subscription; non-custodial trade-only keys; override --builder-fee-bps for builder-code venues.",
+    ),
+    "hummingbot-selfhosted": BotCostModel(
+        name="Hummingbot (Self-Hosted VPS)",
+        monthly_subscription_usd=0.0,
+        infra_monthly_usd=20.0,
+        builder_fee_bps=0.0,
+        non_custodial=True,
+        notes="Open-source framework; requires own VPS, custom venue connectors, and monitoring.",
+    ),
+    "saas-49": BotCostModel(
+        name="SaaS Bot ($49/mo Tier)",
+        monthly_subscription_usd=49.0,
+        infra_monthly_usd=0.0,
+        builder_fee_bps=0.0,
+        non_custodial=True,
+        notes="Typical entry subscription bot tier (e.g. $49/mo flat fee).",
+    ),
+    "saas-149": BotCostModel(
+        name="SaaS Bot ($149/mo Pro Tier)",
+        monthly_subscription_usd=149.0,
+        infra_monthly_usd=0.0,
+        builder_fee_bps=0.0,
+        non_custodial=True,
+        notes="Typical pro subscription bot tier (e.g. $149/mo flat fee).",
+    ),
+}
+
+
+def bps_to_cpm(bps: float) -> float:
+    """Convert basis points (1 bp = 0.01% = $100 per $1M notional) to USD per $1M."""
+    return bps * 100.0
+
+
+def calculate_cpm(
+    monthly_volume_usd: float,
+    maker_fee_bps: float,
+    taker_fee_bps: float,
+    maker_share: float = 0.85,
+    builder_fee_bps: float = 0.0,
+    adverse_selection_bps: float = 0.35,
+    rebate_pct: float = 0.0,
+    monthly_subscription_usd: float = 0.0,
+    infra_monthly_usd: float = 0.0,
+    points_per_1m_usd: Optional[float] = None,
+    venue_name: str = "Custom Venue",
+    bot_name: str = "Custom Bot",
+) -> CpmResult:
+    """Compute true all-in Cost per $1M Volume (CPM) and monthly TCO."""
+    if monthly_volume_usd <= 0:
+        raise ValueError("monthly_volume_usd must be positive")
+    if not 0.0 <= maker_share <= 1.0:
+        raise ValueError("maker_share must be between 0.0 and 1.0")
+    if not 0.0 <= rebate_pct <= 1.0:
+        raise ValueError("rebate_pct must be between 0.0 and 1.0")
+    if points_per_1m_usd is not None and points_per_1m_usd <= 0:
+        raise ValueError("points_per_1m_usd must be positive when provided")
+
+    taker_share = 1.0 - maker_share
+    blended_exchange_bps = maker_share * maker_fee_bps + taker_share * taker_fee_bps
+
+    gross_exchange_cpm = bps_to_cpm(blended_exchange_bps)
+    # Rebates apply only to positive paid exchange fees, never inverting negative maker rebates.
+    rebate_savings_cpm = max(0.0, gross_exchange_cpm) * rebate_pct
+    net_exchange_cpm = gross_exchange_cpm - rebate_savings_cpm
+
+    builder_cpm = bps_to_cpm(builder_fee_bps)
+    adverse_cpm = bps_to_cpm(adverse_selection_bps)
+
+    fixed_monthly = monthly_subscription_usd + infra_monthly_usd
+    fixed_cpm = fixed_monthly / (monthly_volume_usd / 1_000_000.0)
+
+    total_cpm = net_exchange_cpm + builder_cpm + adverse_cpm + fixed_cpm
+    monthly_total_cost = total_cpm * (monthly_volume_usd / 1_000_000.0)
+
+    breakeven_pt = None
+    if points_per_1m_usd is not None:
+        breakeven_pt = total_cpm / points_per_1m_usd
+
+    return CpmResult(
+        venue=venue_name,
+        bot=bot_name,
+        monthly_volume_usd=round(monthly_volume_usd, 2),
+        maker_share=round(maker_share, 4),
+        exchange_fee_cpm_usd=round(net_exchange_cpm, 2),
+        builder_fee_cpm_usd=round(builder_cpm, 2),
+        adverse_selection_cpm_usd=round(adverse_cpm, 2),
+        rebate_savings_cpm_usd=round(rebate_savings_cpm, 2),
+        fixed_cost_cpm_usd=round(fixed_cpm, 2),
+        total_cpm_usd=round(total_cpm, 2),
+        monthly_total_cost_usd=round(monthly_total_cost, 2),
+        breakeven_usd_per_point=round(breakeven_pt, 6) if breakeven_pt is not None else None,
+    )
+
+
+def compare_bots_on_venue(
+    venue_slug: str,
+    monthly_volumes_usd: List[float],
+    points_per_1m_usd: Optional[float] = None,
+) -> List[CpmResult]:
+    """Compare all built-in bot cost models on a venue across monthly volumes."""
+    if venue_slug not in DEFAULT_VENUES:
+        raise KeyError(f"Unknown venue '{venue_slug}'. Available: {', '.join(sorted(DEFAULT_VENUES))}")
+    venue = DEFAULT_VENUES[venue_slug]
+    rows: List[CpmResult] = []
+    for vol in monthly_volumes_usd:
+        for bot in DEFAULT_BOTS.values():
+            rows.append(
+                calculate_cpm(
+                    monthly_volume_usd=vol,
+                    maker_fee_bps=venue.maker_fee_bps,
+                    taker_fee_bps=venue.taker_fee_bps,
+                    maker_share=venue.default_maker_share,
+                    builder_fee_bps=bot.builder_fee_bps,
+                    adverse_selection_bps=venue.default_adverse_selection_bps,
+                    rebate_pct=venue.rebate_pct,
+                    monthly_subscription_usd=bot.monthly_subscription_usd,
+                    infra_monthly_usd=bot.infra_monthly_usd,
+                    points_per_1m_usd=points_per_1m_usd,
+                    venue_name=venue.name,
+                    bot_name=bot.name,
+                )
+            )
+    return rows

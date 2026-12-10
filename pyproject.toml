@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "perp-dex-cpm-calculator"
+version = "0.1.0"
+description = "Zero-dependency Cost per $1M Volume (CPM) and TCO calculator for Perp DEX market making and points farming."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+keywords = [
+    "perp-dex",
+    "market-making",
+    "trading-bot",
+    "delta-neutral",
+    "airdrop-farming",
+    "qfex",
+    "popdex",
+    "hyperliquid",
+    "lighter",
+]
+
+[project.scripts]
+perp-dex-cpm = "perp_dex_cpm.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/sdsaw3/perp-dex-cpm-calculator"
+Documentation = "https://sypherscore.com/cheapest-perp-dex-trading-bot"
