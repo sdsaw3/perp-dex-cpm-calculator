@@ -8,6 +8,7 @@ from perp_dex_cpm import (
     bps_to_cpm,
     calculate_cpm,
     compare_bots_on_venue,
+    compare_cross_venue_models,
 )
 from perp_dex_cpm.cli import main
 
@@ -77,6 +78,28 @@ class TestPerpDexCpm(unittest.TestCase):
         parsed = json.loads(buf.getvalue())
         self.assertEqual(len(parsed), 4)
         self.assertEqual(parsed[0]["bot"], "Vesper by SypherScore")
+
+    def test_compare_cross_venue_axis_vs_vaults(self):
+        self.assertIn("vesper-axis", DEFAULT_VENUES)
+        rows = compare_cross_venue_models(deposit_usd=1000.0, monthly_volume_usd=2_000_000.0)
+        self.assertEqual(len(rows), 3)
+        axis, vault, quant = rows
+        self.assertTrue(axis.eligible)
+        self.assertTrue(vault.eligible)
+        self.assertFalse(quant.eligible)  # $4,000 minimum not met
+        self.assertEqual(axis.points_lost_usd, 0.0)
+        self.assertAlmostEqual(vault.points_lost_usd, 50.0)
+        self.assertGreater(axis.net_with_points_usd, vault.net_with_points_usd)
+
+        buf = StringIO()
+        with patch("sys.stdout", buf):
+            rc = main(["--compare-cross-venue", "--deposit", "5000", "--volume", "5000000", "--json"])
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue())
+        self.assertEqual(len(parsed), 3)
+        self.assertTrue(all(item["eligible"] for item in parsed))
+        # At $5,000 deposit, Vesper AXIS (0.2bp) beats Quant (0.7bp) on fees
+        self.assertLess(parsed[0]["fees_usd"], parsed[2]["fees_usd"])
 
     def test_validation_errors(self):
         with self.assertRaises(ValueError):

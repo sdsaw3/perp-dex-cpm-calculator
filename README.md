@@ -28,6 +28,9 @@ python3 -m perp_dex_cpm.cli --list-venues
 # Compare bot cost models on QFEX across $500k, $2M, and $10M monthly volume
 python3 -m perp_dex_cpm.cli --venue qfex --compare-bots --volumes 500000,2000000,10000000
 
+# Compare cross-venue delta-neutral: Vesper AXIS ($50 min, 0% perf/exit) vs Pooled Vaults vs $4,000 Quant Accounts
+python3 -m perp_dex_cpm.cli --compare-cross-venue --deposit 1000 --volume 2000000
+
 # Calculate custom CPM and points break-even
 python3 -m perp_dex_cpm.cli \
   --venue popdex \
@@ -41,6 +44,7 @@ python3 -m perp_dex_cpm.cli \
 
 | Slug | Venue | Default Maker / Taker | Notes |
 | --- | --- | --- | --- |
+| `vesper-axis` | Vesper AXIS (Hyperliquid HIP-3 / Entropy x Lighter RH) | `0.00 / 0.864 bps` (0% Lighter RH Standard) | Cross-venue spread capture from $50, target ~$0/M |
 | `qfex` | QFEX (24/7 Equities & Indices CLOB) | `0.00 / 2.00 bps` (30% rebate option) | US500, US100, XAU, SNDK, NVDA |
 | `popdex` | PopDEX (On-Chain Perps) | `0.00 / 2.50 bps` | 4-market parallel maker execution |
 | `imperial` | Imperial (Solana Perps) | `0.00 / 3.00 bps` | Solana stock & commodity perps |
@@ -89,6 +93,8 @@ python3 -W error -m unittest discover -s tests -v
 
 ## Live Funding & Execution Benchmarks
 
+- Vesper AXIS interactive guide (44s film & deposit dial): [Vesper AXIS Guide](https://sypherscore.com/vesper/guide/axis) · [Vesper AXIS vs Atoma](https://sypherscore.com/atoma-alternative)
+- Engineering walkthrough on Dev.to: [Engineering Zero-Cost Cross-Venue Delta-Neutral Trading (Hyperliquid x Lighter)](https://dev.to/vesper_mm/engineering-zero-cost-cross-venue-delta-neutral-trading-hyperliquid-x-lighter-vesper-axis-vs-5gb1)
 - Full methodology & live Perp DEX bot TCO comparison: [Cheapest Perp DEX Trading Bots & CPM Guide](https://sypherscore.com/cheapest-perp-dex-trading-bot)
 - Non-custodial automated market-making & delta-neutral bots: [Vesper by SypherScore](https://sypherscore.com/vesper)
 - Live cross-venue funding rate screener & backtester: [SypherScore](https://sypherscore.com)

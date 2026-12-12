@@ -48,6 +48,16 @@ class CpmResult:
 
 
 DEFAULT_VENUES: Dict[str, VenueProfile] = {
+    "vesper-axis": VenueProfile(
+        name="Vesper AXIS (Entropy / Hyperliquid HIP-3 x Lighter RH)",
+        slug="vesper-axis",
+        maker_fee_bps=0.0,
+        taker_fee_bps=0.864,
+        default_maker_share=0.50,
+        default_adverse_selection_bps=-0.50,
+        rebate_pct=0.0,
+        notes="Cross-venue delta-neutral spread capture (0% Lighter RH Standard taker + 0.2bp HL builder; ~$0/M engineering target, not guaranteed).",
+    ),
     "qfex": VenueProfile(
         name="QFEX (24/7 Equities & Indices CLOB)",
         slug="qfex",
@@ -262,3 +272,143 @@ def compare_bots_on_venue(
                 )
             )
     return rows
+
+
+@dataclass(frozen=True)
+class CrossVenueVaultModel:
+    name: str
+    min_deposit_usd: float
+    hl_builder_bps: float
+    lighter_taker_bps: float
+    perf_fee_pct: float
+    points_cut_pct: float
+    withdrawal_fee_pct: float
+    fixed_exchange_exit_usd: float = 0.0
+    custody: str = "non-custodial"
+
+
+@dataclass(frozen=True)
+class CrossVenueComparisonRow:
+    model: str
+    custody: str
+    eligible: bool
+    reason: str
+    deposit_usd: float
+    monthly_volume_usd: float
+    fees_usd: float
+    perf_plus_exit_usd: float
+    points_lost_usd: float
+    net_trading_cpm_usd: Optional[float]
+    net_with_points_usd: Optional[float]
+
+    def to_dict(self) -> Dict:
+        return asdict(self)
+
+
+DEFAULT_CROSS_VENUE_MODELS: List[CrossVenueVaultModel] = [
+    CrossVenueVaultModel(
+        name="Vesper AXIS (Non-Custodial)",
+        min_deposit_usd=50.0,
+        hl_builder_bps=0.2,
+        lighter_taker_bps=0.0,
+        perf_fee_pct=0.0,
+        points_cut_pct=0.0,
+        withdrawal_fee_pct=0.0,
+        fixed_exchange_exit_usd=1.0,
+        custody="non-custodial",
+    ),
+    CrossVenueVaultModel(
+        name="Pooled Vault (Atoma-style)",
+        min_deposit_usd=100.0,
+        hl_builder_bps=0.0,
+        lighter_taker_bps=0.0,
+        perf_fee_pct=20.0,
+        points_cut_pct=20.0,
+        withdrawal_fee_pct=0.5,
+        fixed_exchange_exit_usd=0.0,
+        custody="pooled-vault",
+    ),
+    CrossVenueVaultModel(
+        name="Quant Account (Atoma-style)",
+        min_deposit_usd=4000.0,
+        hl_builder_bps=0.7,
+        lighter_taker_bps=0.0,
+        perf_fee_pct=0.0,
+        points_cut_pct=0.0,
+        withdrawal_fee_pct=0.0,
+        fixed_exchange_exit_usd=1.0,
+        custody="non-custodial",
+    ),
+]
+
+
+def compare_cross_venue_models(
+    deposit_usd: float,
+    monthly_volume_usd: float,
+    gross_spread_capture_bps: float = 1.2,
+    hl_venue_fee_bps: float = 0.864,
+    est_points_value_usd: float = 250.0,
+    models: Optional[List[CrossVenueVaultModel]] = None,
+) -> List[CrossVenueComparisonRow]:
+    """Compare non-custodial cross-venue spread bots against pooled vaults and Quant accounts."""
+    if deposit_usd <= 0:
+        raise ValueError("deposit_usd must be positive")
+    if monthly_volume_usd <= 0:
+        raise ValueError("monthly_volume_usd must be positive")
+    if est_points_value_usd < 0:
+        raise ValueError("est_points_value_usd must be non-negative")
+
+    use_models = models if models is not None else DEFAULT_CROSS_VENUE_MODELS
+    out: List[CrossVenueComparisonRow] = []
+    hl_notional = monthly_volume_usd * 0.5
+    lt_notional = monthly_volume_usd * 0.5
+
+    for m in use_models:
+        if deposit_usd < m.min_deposit_usd:
+            out.append(
+                CrossVenueComparisonRow(
+                    model=m.name,
+                    custody=m.custody,
+                    eligible=False,
+                    reason=f"Requires >= ${m.min_deposit_usd:,.0f}",
+                    deposit_usd=round(deposit_usd, 2),
+                    monthly_volume_usd=round(monthly_volume_usd, 2),
+                    fees_usd=0.0,
+                    perf_plus_exit_usd=0.0,
+                    points_lost_usd=0.0,
+                    net_trading_cpm_usd=None,
+                    net_with_points_usd=None,
+                )
+            )
+            continue
+
+        fees = (
+            hl_notional * (hl_venue_fee_bps + m.hl_builder_bps) / 10_000.0
+            + lt_notional * m.lighter_taker_bps / 10_000.0
+        )
+        gross_spread = (monthly_volume_usd * 0.5) * (gross_spread_capture_bps / 10_000.0)
+        pre_perf = gross_spread - fees
+        perf_fee = max(0.0, pre_perf) * (m.perf_fee_pct / 100.0)
+        exit_fee = deposit_usd * (m.withdrawal_fee_pct / 100.0) + m.fixed_exchange_exit_usd
+        points_lost = est_points_value_usd * (m.points_cut_pct / 100.0)
+
+        net_pnl = pre_perf - perf_fee - exit_fee
+        net_with_pts = net_pnl + (est_points_value_usd - points_lost)
+        cpm = (-net_pnl / monthly_volume_usd) * 1_000_000.0
+
+        out.append(
+            CrossVenueComparisonRow(
+                model=m.name,
+                custody=m.custody,
+                eligible=True,
+                reason="OK",
+                deposit_usd=round(deposit_usd, 2),
+                monthly_volume_usd=round(monthly_volume_usd, 2),
+                fees_usd=round(fees, 2),
+                perf_plus_exit_usd=round(perf_fee + exit_fee, 2),
+                points_lost_usd=round(points_lost, 2),
+                net_trading_cpm_usd=round(cpm, 2),
+                net_with_points_usd=round(net_with_pts, 2),
+            )
+        )
+    return out

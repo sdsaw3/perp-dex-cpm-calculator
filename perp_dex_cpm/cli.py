@@ -13,6 +13,7 @@ from .calculator import (
     DEFAULT_VENUES,
     calculate_cpm,
     compare_bots_on_venue,
+    compare_cross_venue_models,
 )
 
 
@@ -68,6 +69,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--venue", choices=sorted(DEFAULT_VENUES), help="Use a built-in venue preset")
     p.add_argument("--bot", choices=sorted(DEFAULT_BOTS), default="vesper", help="Bot cost preset")
     p.add_argument("--compare-bots", action="store_true", help="Compare all bot presets on the selected venue")
+    p.add_argument(
+        "--compare-cross-venue",
+        action="store_true",
+        help="Compare Vesper AXIS vs pooled vaults (Atoma-style) vs $4,000 Quant accounts",
+    )
+    p.add_argument("--deposit", type=float, default=1000.0, help="Total capital in USD for --compare-cross-venue (default: 1000)")
+    p.add_argument("--spread-capture-bps", type=float, default=1.2, help="Gross cross-venue spread capture in bps (default: 1.2)")
+    p.add_argument("--points-value", type=float, default=250.0, help="Estimated monthly exchange points value in USD (default: 250)")
     p.add_argument("--volume", type=float, default=1_000_000.0, help="Monthly volume in USD (default: 1000000)")
     p.add_argument(
         "--volumes",
@@ -100,6 +109,40 @@ def main(argv: List[str] | None = None) -> int:
                     f"{slug:17s} | maker={v.maker_fee_bps:+.2f}bp taker={v.taker_fee_bps:.2f}bp "
                     f"rebate={int(v.rebate_pct * 100)}% | {v.name}"
                 )
+        return 0
+
+    if args.compare_cross_venue:
+        rows = compare_cross_venue_models(
+            deposit_usd=args.deposit,
+            monthly_volume_usd=args.volume,
+            gross_spread_capture_bps=args.spread_capture_bps,
+            est_points_value_usd=args.points_value,
+        )
+        if args.json:
+            print(json.dumps([r.to_dict() for r in rows], indent=2))
+        else:
+            print(
+                f"Cross-Venue Delta-Neutral Comparison | Deposit=${args.deposit:,.0f} | "
+                f"Vol=${args.volume:,.0f}/mo | Spread={args.spread_capture_bps:.2f}bp | EstPts=${args.points_value:,.0f}\n"
+            )
+            headers = ["Model", "Status", "Fees $", "Perf+Exit $", "Pts Cut $", "Net CPM", "Net+Pts $"]
+            trows = []
+            for r in rows:
+                trows.append([
+                    r.model,
+                    r.reason,
+                    f"${r.fees_usd:,.2f}" if r.eligible else "-",
+                    f"${r.perf_plus_exit_usd:,.2f}" if r.eligible else "-",
+                    f"${r.points_lost_usd:,.2f}" if r.eligible else "-",
+                    f"${r.net_trading_cpm_usd:,.2f}" if r.net_trading_cpm_usd is not None else "-",
+                    f"${r.net_with_points_usd:,.2f}" if r.net_with_points_usd is not None else "-",
+                ])
+            widths = [max(len(headers[i]), max(len(row[i]) for row in trows)) for i in range(len(headers))]
+            fmt = " | ".join(f"{{:<{w}}}" if i < 2 else f"{{:>{w}}}" for i, w in enumerate(widths))
+            print(fmt.format(*headers))
+            print("-+-".join("-" * w for w in widths))
+            for row in trows:
+                print(fmt.format(*row))
         return 0
 
     if args.compare_bots:
