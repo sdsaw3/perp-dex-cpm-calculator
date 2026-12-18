@@ -6,11 +6,13 @@ from .calculator import (
     DEFAULT_BOTS,
     DEFAULT_CROSS_VENUE_MODELS,
     DEFAULT_VENUES,
+    LIVE_METRICS_URL,
     VenueProfile,
     bps_to_cpm,
     calculate_cpm,
     compare_bots_on_venue,
     compare_cross_venue_models,
+    fetch_live_metrics,
 )
 
 __all__ = [
@@ -21,9 +23,11 @@ __all__ = [
     "DEFAULT_BOTS",
     "DEFAULT_CROSS_VENUE_MODELS",
     "DEFAULT_VENUES",
+    "LIVE_METRICS_URL",
     "VenueProfile",
     "bps_to_cpm",
     "calculate_cpm",
     "compare_bots_on_venue",
     "compare_cross_venue_models",
+    "fetch_live_metrics",
 ]

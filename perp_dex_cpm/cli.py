@@ -14,6 +14,7 @@ from .calculator import (
     calculate_cpm,
     compare_bots_on_venue,
     compare_cross_venue_models,
+    fetch_live_metrics,
 )
 
 
@@ -66,6 +67,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="Calculate true Cost per $1M Volume (CPM) and TCO for Perp DEX market making & points farming.",
     )
     p.add_argument("--list-venues", action="store_true", help="List built-in Perp DEX venue presets")
+    p.add_argument(
+        "--live-metrics",
+        action="store_true",
+        help="Fetch live verified multi-venue volumes and 7d QFEX CPM from sypherscore.com",
+    )
     p.add_argument("--venue", choices=sorted(DEFAULT_VENUES), help="Use a built-in venue preset")
     p.add_argument("--bot", choices=sorted(DEFAULT_BOTS), default="vesper", help="Bot cost preset")
     p.add_argument("--compare-bots", action="store_true", help="Compare all bot presets on the selected venue")
@@ -99,6 +105,29 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: List[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.live_metrics:
+        data = fetch_live_metrics()
+        if args.json:
+            print(json.dumps(data, indent=2))
+        else:
+            print(f"Vesper Live Metrics (updated {data.get('updated_utc', 'unknown')})")
+            dl = data.get("verified_daily_feeds_summary") or {}
+            if dl.get("combined_volume_usd") is not None:
+                print(f"Combined verified daily feed volume: ${float(dl['combined_volume_usd']):,.2f}")
+            for vname, row in (dl.get("venues") or {}).items():
+                print(
+                    f"  {vname:14s} | days={row.get('days_tracked')} "
+                    f"| total=${float(row.get('total_volume_usd', 0)):,.2f} "
+                    f"| last7d=${float(row.get('last_7d_volume_usd', 0)):,.2f}"
+                )
+            for v in data.get("venues") or []:
+                if v.get("id") == "qfex":
+                    cpm_map = v.get("rolling_7d_cpm_usd_per_1m") or {}
+                    if cpm_map:
+                        pairs = ", ".join(f"{k}=${val}/M" for k, val in cpm_map.items())
+                        print(f"QFEX 7d rolling CPM: {pairs}")
+        return 0
 
     if args.list_venues:
         if args.json:

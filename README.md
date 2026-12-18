@@ -11,7 +11,7 @@ Total CPM ($/1M) = Net Exchange Fees + Builder Fee + Adverse Selection / Spread 
 ## Why This Exists
 
 - At `$500K/mo` volume, a `$149/mo` flat subscription adds **`$298 per $1M`** before a single fill occurs.
-- At high maker ratios (`85–95%`) on 0-bps maker CLOB venues (QFEX, PopDEX, Imperial, Ondo Perps, Hyperliquid HIP-3, Lighter/RISEx), execution discipline and subscription drag dominate total cost.
+- At high maker ratios (`85-95%`) on low-fee CLOB venues (QFEX, PopDEX, Imperial, Ondo Perps, Hyperliquid HIP-3, Lighter/RISEx), execution discipline and subscription drag dominate total cost.
 - For points/airdrop campaigns, knowing your exact **break-even `$/point`** stops you from overpaying for volume.
 
 ## Quick Start (Zero Dependencies)
@@ -24,6 +24,9 @@ cd perp-dex-cpm-calculator
 
 # List built-in Perp DEX presets
 python3 -m perp_dex_cpm.cli --list-venues
+
+# Fetch daily auto-updated verified volumes ($753M+ combined) and 7d QFEX CPM
+python3 -m perp_dex_cpm.cli --live-metrics
 
 # Compare bot cost models on QFEX across $500k, $2M, and $10M monthly volume
 python3 -m perp_dex_cpm.cli --venue qfex --compare-bots --volumes 500000,2000000,10000000
@@ -44,15 +47,15 @@ python3 -m perp_dex_cpm.cli \
 
 | Slug | Venue | Default Maker / Taker | Notes |
 | --- | --- | --- | --- |
-| `vesper-axis` | Vesper AXIS (Hyperliquid HIP-3 / Entropy x Lighter RH) | `0.00 / 0.864 bps` (0% Lighter RH Standard) | Cross-venue spread capture from $50, target ~$0/M |
-| `qfex` | QFEX (24/7 Equities & Indices CLOB) | `0.00 / 2.00 bps` (30% rebate option) | US500, US100, XAU, SNDK, NVDA |
-| `popdex` | PopDEX (On-Chain Perps) | `0.00 / 2.50 bps` | 4-market parallel maker execution |
-| `imperial` | Imperial (Solana Perps) | `0.00 / 3.00 bps` | Solana stock & commodity perps |
-| `lighter-risex` | RISEx x Lighter RH (Delta-Neutral) | `0.00 / 1.50 bps` | Cross-venue maker entry + IOC hedge |
-| `ondo` | Ondo Perps (Lumen Liquidity) | `0.00 / 2.50 bps` | Resting liquidity reward pools |
-| `hyperliquid-hip3` | Hyperliquid HIP-3 / Entropy | `0.00 / 3.50 bps` | Pre-IPO & equity perps |
-| `txflow` | TxFlow Perps | `0.00 / 2.50 bps` | Maker & delta-neutral execution |
-| `arcus` | Arcus Perps | `0.00 / 2.50 bps` | Perp DEX quoting & hedging |
+| `vesper-axis` | Vesper AXIS (Hyperliquid HIP-3 / Entropy x Lighter RH) | `0.00 / 0.864 bps` (0% Lighter RH Standard) | 18 active pairs from $50, Pass #35 Profit Floor >= 4.70 bp |
+| `qfex` | QFEX (24/7 Equities & Indices CLOB) | `0.00 / 2.00 bps` (30% rebate option) | $597M+ cumulative ($133.4M 7d, $36/M US500, $62/M US100) |
+| `popdex` | PopDEX (Trading Cup & 4-Market Maker) | `0.00 / 2.50 bps` (20% `SYPHER` rebate) | Official Trading Cup Partner ($124K Cup + $100K+/wk MegaPop) |
+| `imperial` | Imperial (Solana Perps) | `1.00 / 1.00 bps` flat | Correlated hedged pairs (US500+SPY, XAU+PAXG) + Legatus boost |
+| `lighter-risex` | RISEx x Lighter RH (Delta-Neutral) | `0.00 / 1.50 bps` | 29 markets, maker entry + IOC hedge |
+| `ondo` | Ondo Perps (LUMEN Volume + Liquidity) | `0.00 / 2.50 bps` | Up to 3 of 20 Ondo reward markets per session |
+| `hyperliquid-hip3` | Hyperliquid HIP-3 / Entropy (ATMOS) | `0.00 / 3.50 bps` | ANTH, SNDK and equity perps on HIP-3 |
+| `txflow` | TxFlow Perps (Maker v3.1 & Paired DN) | `0.00 / 2.50 bps` | Up to 3 markets with micro-dust exit bypass |
+| `arcus` | Arcus Perps (Cypher & Paired DN) | `0.00 / 2.50 bps` | Single-venue Cypher or paired delta-neutral |
 
 All fees, maker ratios, adverse selection estimates, rebates, and infrastructure costs can be overridden via CLI flags or Python API (`calculate_cpm()`).
 
@@ -91,13 +94,17 @@ print(res.to_dict())
 python3 -W error -m unittest discover -s tests -v
 ```
 
-## Live Funding & Execution Benchmarks
+## Live Funding, MCP Server & Execution Benchmarks
 
-- Vesper AXIS interactive guide (44s film & deposit dial): [Vesper AXIS Guide](https://sypherscore.com/vesper/guide/axis) · [Vesper AXIS vs Atoma](https://sypherscore.com/atoma-alternative)
-- Engineering walkthrough on Dev.to: [Engineering Zero-Cost Cross-Venue Delta-Neutral Trading (Hyperliquid x Lighter)](https://dev.to/vesper_mm/engineering-zero-cost-cross-venue-delta-neutral-trading-hyperliquid-x-lighter-vesper-axis-vs-5gb1)
-- Full methodology & live Perp DEX bot TCO comparison: [Cheapest Perp DEX Trading Bots & CPM Guide](https://sypherscore.com/cheapest-perp-dex-trading-bot)
+- Interactive multi-venue CPM calculator & bot TCO comparison: [Cheapest Perp DEX Trading Bots & CPM Guide](https://sypherscore.com/cheapest-perp-dex-trading-bot)
+- Live QFEX $170.19M execution benchmark & interactive calculator: [QFEX Cost Benchmark](https://sypherscore.com/qfex-cost-benchmark)
+- Daily auto-updated unified public metrics JSON: [vesper-live-metrics.json](https://sypherscore.com/static/data/vesper-live-metrics.json)
+- Official zero-dependency MCP server (`com.sypherscore/vesper`): [MCP Hub](https://sypherscore.com/mcp) · [GitHub MCP Repo](https://github.com/sdsaw3/vesper-sypherscore-mcp)
+- Public protocol volume on DefiLlama: [Vesper by SypherScore on DefiLlama](https://defillama.com/protocol/vesper-by-sypherscore)
+- Vesper AXIS interactive guide (18 HL HIP-3 x Lighter RH pairs from $50): [Vesper AXIS Guide](https://sypherscore.com/vesper/guide/axis) · [Vesper AXIS vs Atoma](https://sypherscore.com/atoma-alternative)
+- PopDEX Trading Cup Official Partner guide ($124K Cup + $100K+/wk MegaPop): [PopDEX Cup Guide](https://sypherscore.com/vesper/guide/popdex-cup)
 - Non-custodial automated market-making & delta-neutral bots: [Vesper by SypherScore](https://sypherscore.com/vesper)
-- Live cross-venue funding rate screener & backtester: [SypherScore](https://sypherscore.com)
+- Live 29-exchange funding rate screener & backtester: [SypherScore](https://sypherscore.com)
 
 ## License
 

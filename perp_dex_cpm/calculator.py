@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
-from typing import Dict, List, Optional
+import json
+from typing import Any, Dict, List, Optional
+import urllib.request
+
+LIVE_METRICS_URL = "https://sypherscore.com/static/data/vesper-live-metrics.json"
 
 
 @dataclass(frozen=True)
@@ -56,7 +60,7 @@ DEFAULT_VENUES: Dict[str, VenueProfile] = {
         default_maker_share=0.50,
         default_adverse_selection_bps=-0.50,
         rebate_pct=0.0,
-        notes="Cross-venue delta-neutral spread capture (0% Lighter RH Standard taker + 0.2bp HL builder; ~$0/M engineering target, not guaranteed).",
+        notes="18 active stock, index, and metal pairs from $50; 0% Lighter RH standard taker + 0.2bp HL builder fee; Pass #35 Profit Floor >= 4.70 bp.",
     ),
     "qfex": VenueProfile(
         name="QFEX (24/7 Equities & Indices CLOB)",
@@ -66,27 +70,27 @@ DEFAULT_VENUES: Dict[str, VenueProfile] = {
         default_maker_share=0.92,
         default_adverse_selection_bps=0.35,
         rebate_pct=0.30,
-        notes="Hybrid CLOB for US500, US100, XAU, SNDK, NVDA; 0 bps maker.",
+        notes="Official sypherscore.com whitelist; $597M+ cumulative ($133.4M 7d rolling, $36/M US500, $62/M US100); 30% referral rebate + weekly Reward Pool.",
     ),
     "popdex": VenueProfile(
-        name="PopDEX (On-Chain Perps)",
+        name="PopDEX (Trading Cup & 4-Market Maker)",
         slug="popdex",
         maker_fee_bps=0.0,
         taker_fee_bps=2.5,
         default_maker_share=0.88,
         default_adverse_selection_bps=0.45,
-        rebate_pct=0.0,
-        notes="4-market parallel maker execution (BTC, ETH, SOL, BNB).",
+        rebate_pct=0.20,
+        notes="Official PopDEX Trading Cup Partner ($124K Cup + $100K+/wk MegaPop, Dec 14 2026 to Jan 11 2027); code SYPHER gives 20% fee discount.",
     ),
     "imperial": VenueProfile(
-        name="Imperial (Solana Perps)",
+        name="Imperial (Solana Hedged Pairs & Legatus)",
         slug="imperial",
-        maker_fee_bps=0.0,
-        taker_fee_bps=3.0,
+        maker_fee_bps=1.0,
+        taker_fee_bps=1.0,
         default_maker_share=0.90,
-        default_adverse_selection_bps=0.40,
+        default_adverse_selection_bps=0.25,
         rebate_pct=0.0,
-        notes="Solana stock & commodity perps with Legatus tier support.",
+        notes="Flat 1 bps (0.01%) Solana venue fee; single-account correlated hedged pairs (US500+SPY, XAU+PAXG, US100+QQQ) plus Legatus daily held-volume boost.",
     ),
     "lighter-risex": VenueProfile(
         name="RISEx x Lighter RH (Delta-Neutral)",
@@ -96,47 +100,47 @@ DEFAULT_VENUES: Dict[str, VenueProfile] = {
         default_maker_share=0.50,
         default_adverse_selection_bps=0.90,
         rebate_pct=0.0,
-        notes="Cross-venue delta-neutral leg: maker entry + IOC hedge.",
+        notes="Cross-venue delta-neutral leg across 29 crypto, stock, index, and metal perps: maker entry + IOC hedge.",
     ),
     "ondo": VenueProfile(
-        name="Ondo Perps (Lumen Liquidity)",
+        name="Ondo Perps (LUMEN Volume + Liquidity)",
         slug="ondo",
         maker_fee_bps=0.0,
         taker_fee_bps=2.5,
         default_maker_share=0.95,
         default_adverse_selection_bps=0.30,
         rebate_pct=0.0,
-        notes="Resting liquidity quoting for weekly maker reward pools.",
+        notes="Up to 3 markets per session from 20 Ondo reward markets (Volume lane + resting Liquidity lanes).",
     ),
     "hyperliquid-hip3": VenueProfile(
-        name="Hyperliquid HIP-3 / Entropy",
+        name="Hyperliquid HIP-3 / Entropy (ATMOS)",
         slug="hyperliquid-hip3",
         maker_fee_bps=0.0,
         taker_fee_bps=3.5,
         default_maker_share=0.85,
         default_adverse_selection_bps=0.45,
         rebate_pct=0.0,
-        notes="Pre-IPO and equity perps on Hyperliquid HIP-3 order books.",
+        notes="Pre-IPO and equity perps on Hyperliquid HIP-3 order books (ANTH, SNDK in ATMOS).",
     ),
     "txflow": VenueProfile(
-        name="TxFlow Perps",
+        name="TxFlow Perps (Maker v3.1 & Paired DN)",
         slug="txflow",
         maker_fee_bps=0.0,
         taker_fee_bps=2.5,
         default_maker_share=0.85,
         default_adverse_selection_bps=0.40,
         rebate_pct=0.0,
-        notes="Automated maker and delta-neutral quoting.",
+        notes="Multi-market Maker v3.1 (up to 3 markets with micro-dust exit bypass) or TxFlow x Arcus delta-neutral.",
     ),
     "arcus": VenueProfile(
-        name="Arcus Perps",
+        name="Arcus Perps (Cypher & Paired DN)",
         slug="arcus",
         maker_fee_bps=0.0,
         taker_fee_bps=2.5,
         default_maker_share=0.85,
         default_adverse_selection_bps=0.40,
         rebate_pct=0.0,
-        notes="Perpetual DEX market making and delta-neutral hedging.",
+        notes="Single-venue Cypher maker or cross-venue Arcus x Lighter RH and Arcus x RISEx delta-neutral hedging.",
     ),
 }
 
@@ -412,3 +416,20 @@ def compare_cross_venue_models(
             )
         )
     return out
+
+
+def fetch_live_metrics(
+    url: str = LIVE_METRICS_URL,
+    timeout: float = 10.0,
+) -> Dict[str, Any]:
+    """Fetch the public read-only Vesper multi-venue live metrics JSON feed."""
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "perp-dex-cpm-calculator/2.0"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", "replace")
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Expected JSON object from live metrics endpoint")
+    return data

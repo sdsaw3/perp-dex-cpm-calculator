@@ -107,6 +107,25 @@ class TestPerpDexCpm(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate_cpm(1_000_000, 0, 2, maker_share=1.5)
 
+    def test_live_metrics_cli_mocked(self):
+        sample = {
+            "updated_utc": "2026-12-18T15:54:22Z",
+            "verified_daily_feeds_summary": {
+                "combined_volume_usd": 753155446.22,
+                "venues": {
+                    "qfex": {"days_tracked": 78, "total_volume_usd": 597570000.0, "last_7d_volume_usd": 133386649.0}
+                },
+            },
+            "venues": [{"id": "qfex", "rolling_7d_cpm_usd_per_1m": {"US500": 36, "US100": 62}}],
+        }
+        buf = StringIO()
+        with patch("perp_dex_cpm.cli.fetch_live_metrics", return_value=sample), patch("sys.stdout", buf):
+            rc = main(["--live-metrics"])
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("753,155,446.22", out)
+        self.assertIn("US500=$36/M", out)
+
 
 if __name__ == "__main__":
     unittest.main()
